@@ -184,7 +184,7 @@ func javaTest(ctx context.Context, client *dagger.Client, flipt *dagger.Containe
 
 // phpTest runs the php integration test suite against a container running Flipt.
 func phpTest(ctx context.Context, client *dagger.Client, flipt *dagger.Container, hostDirectory *dagger.Directory) error {
-	_, err := client.Container().From("php:8-cli").
+	_, err := client.Container().From("php:8.5-cli").
 		WithEnvVariable("COMPOSER_ALLOW_SUPERUSER", "1").
 		WithExec([]string{"apt-get", "update"}).
 		WithExec([]string{"apt-get", "install", "-y", "git", "unzip"}).
