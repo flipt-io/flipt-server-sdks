@@ -6,22 +6,22 @@ In the `test/` directory we will use [Dagger](https://dagger.io/) to orchestrate
 
 ## Requirements
 
-Make sure you have `dagger` installed. This module is pinned to `v0.21.9` currently.
+Make sure you have `dagger` installed. This module is pinned to `v1.0.0` currently.
 
-Here are the [Dagger Installation Instructions](https://docs.dagger.io/quickstart/729236/cli).
+Here are the [Dagger Installation Instructions](https://docs.dagger.io/install).
 
 ## Running Tests
 
 From the root of this repository you can run:
 
 ```bash
-dagger run go run ./test
+dagger api with-session go run ./test
 ```
 
-This will run integration tests for every language that is supported. If you wish to filter specific languages to test, there is a flag `-languages` which accepts a comma-separated list of values.
+This will run integration tests for every language that is supported. If you wish to filter specific languages to test, there is a flag `--sdks` which accepts a comma-separated list of values.
 
 e.g.
 
 ```bash
-dagger run go run ./test -languages=python,rust,node
+dagger api with-session go run ./test --sdks=python,rust,node
 ```

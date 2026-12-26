@@ -12,6 +12,7 @@ import (
 	"strings"
 
 	"dagger.io/dagger"
+	"dagger.io/dagger/core"
 	"golang.org/x/sync/errgroup"
 )
 
@@ -43,7 +44,7 @@ func main() {
 	}
 }
 
-type buildFn func(context.Context, *dagger.Client, *dagger.Directory) error
+type buildFn func(context.Context, *core.Query, *core.Directory) error
 
 func run() error {
 	var tests = make(map[string]buildFn, len(sdkToFn))
@@ -73,7 +74,8 @@ func run() error {
 
 	defer client.Close()
 
-	dir := client.Host().Directory(".", dagger.HostDirectoryOpts{
+	q := core.NewQuery(client)
+	dir := q.Host().Directory(".", core.HostDirectoryOpts{
 		Exclude: []string{"build/", "test/", ".git/"},
 	})
 
@@ -82,15 +84,15 @@ func run() error {
 	for _, fn := range tests {
 		fn := fn
 		g.Go(func() error {
-			return fn(ctx, client, dir)
+			return fn(ctx, q, dir)
 		})
 	}
 
 	return g.Wait()
 }
 
-func pythonBuild(ctx context.Context, client *dagger.Client, hostDirectory *dagger.Directory) error {
-	container := client.Container().From("python:3.11-bookworm").
+func pythonBuild(ctx context.Context, q *core.Query, hostDirectory *core.Directory) error {
+	container := q.Container().From("python:3.11-bookworm").
 		WithExec([]string{"pip", "install", "poetry==2.4.1"}).
 		WithDirectory("/src", hostDirectory.Directory("flipt-python")).
 		WithWorkdir("/src").
@@ -108,7 +110,7 @@ func pythonBuild(ctx context.Context, client *dagger.Client, hostDirectory *dagg
 		return fmt.Errorf("PYPI_API_KEY is not set")
 	}
 
-	pypiAPIKeySecret := client.SetSecret("pypi-api-key", os.Getenv("PYPI_API_KEY"))
+	pypiAPIKeySecret := q.SetSecret("pypi-api-key", os.Getenv("PYPI_API_KEY"))
 
 	_, err = container.WithSecretVariable("POETRY_PYPI_TOKEN_PYPI", pypiAPIKeySecret).
 		WithExec([]string{"poetry", "publish", "-v"}).
@@ -117,8 +119,8 @@ func pythonBuild(ctx context.Context, client *dagger.Client, hostDirectory *dagg
 	return err
 }
 
-func csharpBuild(ctx context.Context, client *dagger.Client, hostDirectory *dagger.Directory) error {
-	container := client.Container().From("mcr.microsoft.com/dotnet/sdk:8.0").
+func csharpBuild(ctx context.Context, q *core.Query, hostDirectory *core.Directory) error {
+	container := q.Container().From("mcr.microsoft.com/dotnet/sdk:8.0").
 		WithDirectory("/src", hostDirectory.Directory("flipt-csharp")).
 		WithWorkdir("/src").
 		WithExec([]string{"dotnet", "build", "-c", "Release"}).
@@ -135,7 +137,7 @@ func csharpBuild(ctx context.Context, client *dagger.Client, hostDirectory *dagg
 		return fmt.Errorf("NUGET_API_KEY is not set")
 	}
 
-	nugetAPIKeySecret := client.SetSecret("nuget-api-key", os.Getenv("NUGET_API_KEY"))
+	nugetAPIKeySecret := q.SetSecret("nuget-api-key", os.Getenv("NUGET_API_KEY"))
 
 	_, err = container.WithSecretVariable("NUGET_API_KEY", nugetAPIKeySecret).
 		WithExec([]string{"sh", "-c", "dotnet nuget push bin/Release/*.nupkg --api-key $NUGET_API_KEY --source https://api.nuget.org/v3/index.json --skip-duplicate"}).
@@ -144,9 +146,9 @@ func csharpBuild(ctx context.Context, client *dagger.Client, hostDirectory *dagg
 	return err
 }
 
-func rustBuild(ctx context.Context, client *dagger.Client, hostDirectory *dagger.Directory) error {
-	container := client.Container().From("rust:1.90.0-bookworm").
-		WithDirectory("/src", hostDirectory.Directory("flipt-rust"), dagger.ContainerWithDirectoryOpts{
+func rustBuild(ctx context.Context, q *core.Query, hostDirectory *core.Directory) error {
+	container := q.Container().From("rust:1.90.0-bookworm").
+		WithDirectory("/src", hostDirectory.Directory("flipt-rust"), core.ContainerWithDirectoryOpts{
 			Exclude: []string{"./target/"},
 		}).
 		WithWorkdir("/src").
@@ -163,7 +165,7 @@ func rustBuild(ctx context.Context, client *dagger.Client, hostDirectory *dagger
 		return fmt.Errorf("CRATES_TOKEN is not set")
 	}
 
-	cargoAPIKeySecret := client.SetSecret("rust-api-key", os.Getenv("CRATES_TOKEN"))
+	cargoAPIKeySecret := q.SetSecret("rust-api-key", os.Getenv("CRATES_TOKEN"))
 
 	_, err = container.WithSecretVariable("CRATES_TOKEN", cargoAPIKeySecret).
 		WithExec([]string{"sh", "-c", "cargo publish --token $CRATES_TOKEN"}).
@@ -172,9 +174,9 @@ func rustBuild(ctx context.Context, client *dagger.Client, hostDirectory *dagger
 	return err
 }
 
-func nodeBuild(ctx context.Context, client *dagger.Client, hostDirectory *dagger.Directory) error {
-	container := client.Container().From("node:21.2-bookworm").
-		WithDirectory("/src", hostDirectory.Directory("flipt-node"), dagger.ContainerWithDirectoryOpts{
+func nodeBuild(ctx context.Context, q *core.Query, hostDirectory *core.Directory) error {
+	container := q.Container().From("node:21.2-bookworm").
+		WithDirectory("/src", hostDirectory.Directory("flipt-node"), core.ContainerWithDirectoryOpts{
 			Exclude: []string{".node_modules/"},
 		}).
 		WithWorkdir("/src").
@@ -193,7 +195,7 @@ func nodeBuild(ctx context.Context, client *dagger.Client, hostDirectory *dagger
 		return fmt.Errorf("NPM_API_KEY is not set")
 	}
 
-	npmAPIKeySecret := client.SetSecret("npm-api-key", os.Getenv("NPM_API_KEY"))
+	npmAPIKeySecret := q.SetSecret("npm-api-key", os.Getenv("NPM_API_KEY"))
 
 	_, err = container.WithSecretVariable("NPM_TOKEN", npmAPIKeySecret).
 		WithExec([]string{"npm", "config", "set", "--", "//registry.npmjs.org/:_authToken", "${NPM_TOKEN}"}).
@@ -203,8 +205,8 @@ func nodeBuild(ctx context.Context, client *dagger.Client, hostDirectory *dagger
 	return err
 }
 
-func javaBuild(ctx context.Context, client *dagger.Client, hostDirectory *dagger.Directory) error {
-	container := client.Container().From("gradle:8.5.0-jdk11").
+func javaBuild(ctx context.Context, q *core.Query, hostDirectory *core.Directory) error {
+	container := q.Container().From("gradle:8.5.0-jdk11").
 		WithDirectory("/src", hostDirectory.Directory("flipt-java")).
 		WithWorkdir("/src").
 		WithExec([]string{"./gradlew", "-x", "test", "build"})
@@ -230,10 +232,10 @@ func javaBuild(ctx context.Context, client *dagger.Client, hostDirectory *dagger
 	}
 
 	var (
-		sonatypeUsername = client.SetSecret("sonatype-username", os.Getenv("SONATYPE_PORTAL_USERNAME"))
-		sonatypePassword = client.SetSecret("sonatype-password", os.Getenv("SONATYPE_PORTAL_PASSWORD"))
-		pgpPrivateKey    = client.SetSecret("pgp-private-key", os.Getenv("PGP_PRIVATE_KEY"))
-		pgpPassphrase    = client.SetSecret("pgp-passphrase", os.Getenv("PGP_PASSPHRASE"))
+		sonatypeUsername = q.SetSecret("sonatype-username", os.Getenv("SONATYPE_PORTAL_USERNAME"))
+		sonatypePassword = q.SetSecret("sonatype-password", os.Getenv("SONATYPE_PORTAL_PASSWORD"))
+		pgpPrivateKey    = q.SetSecret("pgp-private-key", os.Getenv("PGP_PRIVATE_KEY"))
+		pgpPassphrase    = q.SetSecret("pgp-passphrase", os.Getenv("PGP_PASSPHRASE"))
 	)
 
 	_, err = container.WithSecretVariable("SONATYPE_PORTAL_USERNAME", sonatypeUsername).
@@ -246,7 +248,7 @@ func javaBuild(ctx context.Context, client *dagger.Client, hostDirectory *dagger
 	return err
 }
 
-func phpBuild(ctx context.Context, client *dagger.Client, hostDirectory *dagger.Directory) error {
+func phpBuild(ctx context.Context, q *core.Query, hostDirectory *core.Directory) error {
 	if tag == "" {
 		return fmt.Errorf("tag is not set")
 	}
@@ -273,7 +275,7 @@ func phpBuild(ctx context.Context, client *dagger.Client, hostDirectory *dagger.
 
 	var (
 		encodedPAT = base64.URLEncoding.EncodeToString([]byte("pat:" + pat))
-		ghToken    = client.SetSecret("gh-token", encodedPAT)
+		ghToken    = q.SetSecret("gh-token", encodedPAT)
 	)
 
 	gitUserName := os.Getenv("GIT_USER_NAME")
@@ -286,7 +288,7 @@ func phpBuild(ctx context.Context, client *dagger.Client, hostDirectory *dagger.
 		gitUserEmail = "dev@flipt.io"
 	}
 
-	git := client.Container().From("golang:1.21.3-bookworm").
+	git := q.Container().From("golang:1.21.3-bookworm").
 		WithSecretVariable("GITHUB_TOKEN", ghToken).
 		WithExec([]string{"git", "config", "--global", "user.email", gitUserEmail}).
 		WithExec([]string{"git", "config", "--global", "user.name", gitUserName}).

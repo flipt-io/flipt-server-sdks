@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"dagger.io/dagger"
+	"dagger.io/dagger/core"
 	"golang.org/x/sync/errgroup"
 )
 
@@ -25,7 +26,7 @@ var (
 	}
 )
 
-type integrationTestFn func(context.Context, *dagger.Client, *dagger.Container, *dagger.Directory) error
+type integrationTestFn func(context.Context, *core.Query, *core.Container, *core.Directory) error
 
 func init() {
 	flag.StringVar(&sdks, "sdks", "", "comma separated list of which sdk(s) to run integration tests for")
@@ -66,25 +67,26 @@ func run() error {
 	}
 	defer client.Close()
 
-	dir := client.Host().Directory(".")
+	q := core.NewQuery(client)
+	dir := q.Host().Directory(".")
 
-	flipt, hostDirectory := getTestDependencies(ctx, client, dir)
+	flipt, hostDirectory := getTestDependencies(ctx, q, dir)
 
 	var g errgroup.Group
 
 	for _, fn := range tests {
 		fn := fn
 		g.Go(func() error {
-			return fn(ctx, client, flipt, hostDirectory)
+			return fn(ctx, q, flipt, hostDirectory)
 		})
 	}
 
 	return g.Wait()
 }
 
-func getTestDependencies(_ context.Context, client *dagger.Client, dir *dagger.Directory) (*dagger.Container, *dagger.Directory) {
+func getTestDependencies(_ context.Context, q *core.Query, dir *core.Directory) (*core.Container, *core.Directory) {
 	// Flipt
-	flipt := client.Container().From("flipt/flipt:v1.61.0").
+	flipt := q.Container().From("flipt/flipt:v1.61.0").
 		WithUser("root").
 		WithExec([]string{"mkdir", "-p", "/var/data/flipt"}).
 		WithDirectory("/var/data/flipt", dir.Directory("test/fixtures/testdata")).
@@ -102,8 +104,8 @@ func getTestDependencies(_ context.Context, client *dagger.Client, dir *dagger.D
 }
 
 // pythonTest runs the python integration test suite against a container running Flipt.
-func pythonTest(ctx context.Context, client *dagger.Client, flipt *dagger.Container, hostDirectory *dagger.Directory) error {
-	_, err := client.Container().From("python:3.11-bookworm").
+func pythonTest(ctx context.Context, q *core.Query, flipt *core.Container, hostDirectory *core.Directory) error {
+	_, err := q.Container().From("python:3.11-bookworm").
 		WithExec([]string{"pip", "install", "poetry==1.7.1"}).
 		WithWorkdir("/src").
 		WithDirectory("/src", hostDirectory.Directory("flipt-python")).
@@ -118,12 +120,12 @@ func pythonTest(ctx context.Context, client *dagger.Client, flipt *dagger.Contai
 }
 
 // nodeTest runs the node integration test suite against a container running Flipt.
-func nodeTest(ctx context.Context, client *dagger.Client, flipt *dagger.Container, hostDirectory *dagger.Directory) error {
-	_, err := client.Container().From("node:21.2-bookworm").
+func nodeTest(ctx context.Context, q *core.Query, flipt *core.Container, hostDirectory *core.Directory) error {
+	_, err := q.Container().From("node:21.2-bookworm").
 		WithWorkdir("/src").
 		// The node_modules should never be version controlled, but we will exclude it here
 		// just to be safe.
-		WithDirectory("/src", hostDirectory.Directory("flipt-node"), dagger.ContainerWithDirectoryOpts{
+		WithDirectory("/src", hostDirectory.Directory("flipt-node"), core.ContainerWithDirectoryOpts{
 			Exclude: []string{".node_modules/"},
 		}).
 		WithServiceBinding("flipt", flipt.AsService()).
@@ -136,8 +138,8 @@ func nodeTest(ctx context.Context, client *dagger.Client, flipt *dagger.Containe
 	return err
 }
 
-func csharpTest(ctx context.Context, client *dagger.Client, flipt *dagger.Container, hostDirectory *dagger.Directory) error {
-	_, err := client.Container().From("mcr.microsoft.com/dotnet/sdk:8.0").
+func csharpTest(ctx context.Context, q *core.Query, flipt *core.Container, hostDirectory *core.Directory) error {
+	_, err := q.Container().From("mcr.microsoft.com/dotnet/sdk:8.0").
 		WithDirectory("/src", hostDirectory.Directory("flipt-csharp")).
 		WithWorkdir("/src").
 		WithServiceBinding("flipt", flipt.AsService()).
@@ -150,11 +152,11 @@ func csharpTest(ctx context.Context, client *dagger.Client, flipt *dagger.Contai
 }
 
 // rustTest runs the rust integration test suite against a container running Flipt.
-func rustTest(ctx context.Context, client *dagger.Client, flipt *dagger.Container, hostDirectory *dagger.Directory) error {
-	_, err := client.Container().From("rust:1.88.0-bookworm").
+func rustTest(ctx context.Context, q *core.Query, flipt *core.Container, hostDirectory *core.Directory) error {
+	_, err := q.Container().From("rust:1.88.0-bookworm").
 		WithWorkdir("/src").
 		// Exclude target directory which contain the build artifacts for Rust.
-		WithDirectory("/src", hostDirectory.Directory("flipt-rust"), dagger.ContainerWithDirectoryOpts{
+		WithDirectory("/src", hostDirectory.Directory("flipt-rust"), core.ContainerWithDirectoryOpts{
 			Exclude: []string{"./target/"},
 		}).
 		WithServiceBinding("flipt", flipt.AsService()).
@@ -167,10 +169,10 @@ func rustTest(ctx context.Context, client *dagger.Client, flipt *dagger.Containe
 }
 
 // javaTest runs the java integration test suite against a container running Flipt.
-func javaTest(ctx context.Context, client *dagger.Client, flipt *dagger.Container, hostDirectory *dagger.Directory) error {
-	_, err := client.Container().From("gradle:8.5.0-jdk11").
+func javaTest(ctx context.Context, q *core.Query, flipt *core.Container, hostDirectory *core.Directory) error {
+	_, err := q.Container().From("gradle:8.5.0-jdk11").
 		WithWorkdir("/src").
-		WithDirectory("/src", hostDirectory.Directory("flipt-java"), dagger.ContainerWithDirectoryOpts{
+		WithDirectory("/src", hostDirectory.Directory("flipt-java"), core.ContainerWithDirectoryOpts{
 			Exclude: []string{"./.gradle", "./.idea", "./build"},
 		}).
 		WithServiceBinding("flipt", flipt.AsService()).
@@ -183,8 +185,8 @@ func javaTest(ctx context.Context, client *dagger.Client, flipt *dagger.Containe
 }
 
 // phpTest runs the php integration test suite against a container running Flipt.
-func phpTest(ctx context.Context, client *dagger.Client, flipt *dagger.Container, hostDirectory *dagger.Directory) error {
-	_, err := client.Container().From("php:8.5-cli").
+func phpTest(ctx context.Context, q *core.Query, flipt *core.Container, hostDirectory *core.Directory) error {
+	_, err := q.Container().From("php:8.5-cli").
 		WithEnvVariable("COMPOSER_ALLOW_SUPERUSER", "1").
 		WithExec([]string{"apt-get", "update"}).
 		WithExec([]string{"apt-get", "install", "-y", "git", "unzip"}).
@@ -192,7 +194,7 @@ func phpTest(ctx context.Context, client *dagger.Client, flipt *dagger.Container
 			"url.https://github.com/.insteadOf", "git@github.com:"}).
 		WithExec([]string{"sh", "-c", "curl -sS https://getcomposer.org/installer | php -- --install-dir=/usr/local/bin --filename=composer"}).
 		WithWorkdir("/src").
-		WithDirectory("/src", hostDirectory.Directory("flipt-php"), dagger.ContainerWithDirectoryOpts{
+		WithDirectory("/src", hostDirectory.Directory("flipt-php"), core.ContainerWithDirectoryOpts{
 			Exclude: []string{"./vendor", "./composer.lock"},
 		}).
 		WithServiceBinding("flipt", flipt.AsService()).

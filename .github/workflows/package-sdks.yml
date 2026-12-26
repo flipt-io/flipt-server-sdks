@@ -33,14 +33,14 @@ jobs:
 
       - uses: actions/setup-go@v7
         with:
-          go-version: "1.26"
+          go-version: "1.27"
           check-latest: true
           cache: true
 
       - name: Install Dagger
         run: |
           cd /usr/local
-          curl -L https://dl.dagger.io/dagger/install.sh | DAGGER_VERSION=0.21.9 sh
+          curl -L https://dl.dagger.io/dagger/install.sh | DAGGER_VERSION=1.0.0 sh
 
       - name: Generate token
         id: generate_token
@@ -54,4 +54,4 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ steps.generate_token.outputs.token }}
         run: |
-          dagger run go run ./build --sdks=${{ inputs.sdk }} --push=true --tag=${{ inputs.tag }}
+          dagger api with-session go run ./build --sdks=${{ inputs.sdk }} --push=true --tag=${{ inputs.tag }}
