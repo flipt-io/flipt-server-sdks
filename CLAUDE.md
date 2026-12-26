@@ -111,17 +111,17 @@ Integration tests use Dagger to run each SDK against a containerized Flipt serve
 Run all integration tests:
 
 ```bash
-dagger run go run ./test
+dagger api with-session go run ./test
 ```
 
 Run tests for specific SDK(s):
 
 ```bash
-dagger run go run ./test --sdks=python
-dagger run go run ./test --sdks=python,node,rust
+dagger api with-session go run ./test --sdks=python
+dagger api with-session go run ./test --sdks=python,node,rust
 ```
 
-Requirements: Docker, Go 1.26.1+, and Dagger 0.21.9+ must be installed.
+Requirements: Docker, Go 1.27+, and Dagger 1.0+ must be installed.
 
 ### Test Configuration
 

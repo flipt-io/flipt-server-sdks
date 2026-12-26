@@ -133,9 +133,9 @@ cd flipt-csharp && dotnet test
 For behavior expected to be consistent across SDKs, run Dagger integration tests:
 
 ```bash
-dagger run go run ./test --sdks=python,node,rust
+dagger api with-session go run ./test --sdks=python,node,rust
 # or all SDKs
-dagger run go run ./test
+dagger api with-session go run ./test
 ```
 
 ## Step 6: Release flow
